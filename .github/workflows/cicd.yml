@@ -5,9 +5,14 @@ on:
     branches: [main, develop]
   push:
     branches: [main, develop]
+    paths-ignore:
+      - '.github/**'
+      - 'gateway/**'
+      - 'backtest_be_fast/Dockerfile'
+      - 'backtest_be_fast/requirements.txt'
+      - 'backtest_be_fast/requirements.lock.txt'
+      - 'backtest_be_fast/requirements-test.lock.txt'
   workflow_dispatch:
-  schedule:
-    - cron: '7 18 * * 0'
 
 permissions:
   contents: read
@@ -35,7 +40,7 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           options=()
-          if [[ $EVENT == schedule ]]; then options+=(--no-cache-filter runtime); fi
+          if [[ $EVENT == workflow_dispatch ]]; then options+=(--no-cache-filter runtime); fi
           docker buildx build --load --pull "${options[@]}" --target runtime -t oci-candidate:test ./backtest_be_fast
       - uses: ./.github/actions/scan-image
         with:
@@ -64,7 +69,7 @@ jobs:
 
   publish:
     needs: verify
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && !endsWith(github.actor, '[bot]')))
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 40
     permissions:
@@ -89,7 +94,7 @@ jobs:
           target: runtime
           platforms: linux/arm64
           pull: true
-          no-cache-filters: ${{ github.event_name == 'schedule' && 'runtime' || '' }}
+          no-cache-filters: ${{ github.event_name == 'workflow_dispatch' && 'runtime' || '' }}
           push: true
           tags: |
             ghcr.io/kyj0503/backtest:${{ github.ref_name }}
