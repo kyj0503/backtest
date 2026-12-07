@@ -1,50 +1,37 @@
 name: backtest-dev
 
+# Go 개발 서버와 MySQL. 콘솔은 네트워크 별칭 backtest-be-fast로 연결한다.
 services:
-  backtest-be-fast:
-    build:
-      context: ./backtest_be_fast
-      dockerfile: Dockerfile.dev
-    image: backtest-be-fast:dev
-    container_name: backtest-be-fast-dev
-    networks:
-      - backtest-net
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    ports:
-      - "8000:8000"
-    env_file:
-      - .env
-    environment:
-      - DEBUG=true
-      - TURNSTILE_ENABLED=${TURNSTILE_ENABLED:-false}
-      - WATCHFILES_FORCE_POLLING=false
-    volumes:
-      - ./backtest_be_fast:/app
-      - backtest_be_fast_venv:/opt/venv
+  backtest-be-go:
+    env_file: [.env]
     depends_on:
       mysql:
         condition: service_healthy
-    # 런타임에 venv 의존성 동기화 후 서버 시작 (이미지와 볼륨의 동기화 보장)
-    command: >
-      sh -c "pip install -r requirements.lock.txt &&
-             uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir app --limit-concurrency 100 --backlog 200"
-    # P3-07: 크래시 시 자동 재기동 + 리소스 상한(공유 개발 호스트에서 폭주 방지).
-    # 수치는 관측된 실사용량 기반 튜닝이 아니라 안전판 성격의 보수적 초기값이다.
     restart: unless-stopped
     deploy:
       resources:
-        limits:
-          cpus: "2"
-          memory: 2G
-        reservations:
-          cpus: "0.5"
-          memory: 512M
+        limits: {cpus: "2", memory: 2G}
+        reservations: {cpus: "0.5", memory: 512M}
+
+    build: {context: ./backtest_be_go, target: development}
+    image: backtest-be-go:dev
+    container_name: backtest-be-go-dev
+    networks:
+      backtest-net:
+        aliases:
+          - backtest-be-fast
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      - DEBUG=true
+      - TURNSTILE_ENABLED=${TURNSTILE_ENABLED:-false}
+    volumes:
+      - ./backtest_be_go:/src
+      - backtest_go_modcache:/go/pkg/mod
+      - backtest_go_buildcache:/root/.cache/go-build
+
   mysql:
-    # P2-24: mysql:8.0은 Oracle 확장 지원이 2026-04에 종료된 EOL 버전이었다.
-    # 8.4는 다음 LTS이며, schema.sql이 쓰는 8.0+ 문법(utf8mb4_0900_ai_ci,
-    # CHECK 제약)이 그대로 유지된다 — 스키마 초기화 스크립트가 8.4에서도
-    # 깨끗이 적용됨을 일회성 컨테이너로 검증했다 (b4-E-report.md 참고).
+    # mysql:8.4 계열(innovation 고정 digest). schema.sql이 쓰는 8.0+ 문법이 그대로 적용된다.
     image: mysql:innovation@sha256:f51c9c01c16b0eb5d81bb70ab7e7fcb3b96abc6a54114be3a94e8e569cae7815
     container_name: backtest-mysql-dev
     networks:
@@ -56,11 +43,9 @@ services:
       - .env
     environment:
       - MYSQL_DATABASE=stock_data_cache
-      # mysql 이미지는 root 비밀번호가 없으면 기동 자체가 실패한다.
       # .env에 MYSQL_* 키가 없어도 뜨도록 로컬 개발용 기본값을 둔다.
-      # (.env 파일 자체는 env_file 지시자 때문에 반드시 존재해야 한다)
       - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD:-localroot123}
-      # DATABASE_USER/DATABASE_PASSWORD와 반드시 일치해야 BE가 접속할 수 있다.
+      # DATABASE_USER/DATABASE_PASSWORD와 반드시 일치해야 백엔드가 접속할 수 있다.
       - MYSQL_USER=${MYSQL_USER:-appuser}
       - MYSQL_PASSWORD=${MYSQL_PASSWORD:-appuser123}
     volumes:
@@ -72,22 +57,16 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
-    # P3-07: 크래시 시 자동 재기동 + 리소스 상한. P2-27(워커 x 풀 크기)과는
-    # 별개로, 캐시 DB 컨테이너가 호스트 메모리를 무제한으로 먹지 않도록 한다.
     restart: unless-stopped
     deploy:
       resources:
-        limits:
-          cpus: "2"
-          memory: 2G
-        reservations:
-          cpus: "0.5"
-          memory: 512M
+        limits: {cpus: "2", memory: 2G}
+        reservations: {cpus: "0.5", memory: 512M}
 
 volumes:
   backtest_mysql_data:
-  backtest_be_fast_venv:
-
+  backtest_go_modcache:
+  backtest_go_buildcache:
 
 networks:
   backtest-net:

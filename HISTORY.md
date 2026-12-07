@@ -9,6 +9,90 @@
 
 ---
 
+## 2026-11-16 세 백엔드 API 입출력·기능 통일과 부하 테스트
+
+- **적합성 검사**: `compose.conformance.yaml` + `scripts/conformance/run.sh`가 같은 고정 시세로 세 서버(서버마다 빈 MySQL)를
+  띄워 133개 요청(계산 64+6, HTTP 경계 23, 추가 사례, GET 조회 인자 오류 23 등)을 보내고 Python·Rust를 Go와 비교한다.
+  상태 코드·키 집합·JSON 형·값(상대 1e-9)·키 순서를 본다. 최종: Python 133/133, Rust 133/133, 키 순서 차이 0.
+- **Python**: Go 계산 엔진을 `app/engine/`로 옮겼다(buy&hold·기술 전략·통계·응답 키 순서, `total_amount`, asset_id,
+  TWR, G01 등). `BACKTEST_FIXTURE_FILE`(DEBUG 전용) 고정 시세 모드를 더했다. 옛 계산을 고정하던 단위 테스트는 지우고
+  엔진 단위 테스트와 Go 응답 골든 마스터(17개)를 더했다(단위 347, e2e 17 통과).
+- **Go·Rust → Python HTTP 형식**: GET 조회 인자 오류를 pydantic 422 목록으로(심볼 형식·길이·개수, 날짜 파싱, 기간 검사
+  `loc:["query"]`, limit), 빈 본문은 `missing body`, 422 `input`은 본문 키 순서 그대로. `/prices`·`/news`는 종목별 실패를
+  빈 목록(시세 없는 종목은 `exchange:"Unknown"` 기본 정보)으로 두고 다른 종목은 돌려준다. GET 종목 순서는 입력 순서.
+  `exchange_stats` 지점은 rate가 먼저, `/benchmarks`의 `sp500_total_return_pct`는 상태 다음.
+- **Rust**: serde_json `preserve_order`로 응답 키 순서를 Go와 맞췄다. POST `ticker_info`를 계산에 쓴 시세의 실제 정보로,
+  깨진 UTF-8은 400, 배열 본문은 `model_attributes_type`, JSON 오류 문구는 Python json 모듈 문구로 바꿨다.
+- **콘솔 확인**: backtest-console `develop`에 `rust-migration`(정정 계약 대응 화면)을 병합하고 Docker 개발 서버를
+  세 백엔드에 차례로 붙여 인앱 브라우저로 확인했다. 3자산(AAPL·삼성전자·현금) 분기 리밸런싱과 SMA 전략에서 세 백엔드의
+  지표가 같았다(예: 총 수익률 55.13% / 16.39%). 콘솔 빌드·397 테스트·lint 통과. 뉴스는 `.env`의 네이버 키가 401을 받아
+  비어 있다(설정 문제).
+- **부하 테스트**(`compose.loadtest.yaml` + `scripts/loadtest/run.sh`, k6 1.0.0, 구현별 CPU 2·2GiB, 운영 기본 동시 상한,
+  가상 사용자별 X-Forwarded-For, 단계당 30초): POST 32개 혼합 최대 처리량 Go 541 / Rust 358 / Python 82 rps,
+  64명에서 p95 Go 161 / Rust 269 / Python 1883ms, 최대 메모리 Go 34 / Rust 96 / Python 858MiB(워커 4개). 실패 0건.
+  GET /prices는 Go 644 / Rust 472 / Python 13 rps, Python만 16명에서 503(참고 조회 대기 2초 초과) 2.6%.
+
+## 2026-11-15 세 백엔드 공존과 Go 응답 직렬화 최적화
+
+- **세 구현 공존**: develop 원본을 `backtest_be_python/`(옛 `backtest_be_fast`, 주석·문서의 경로·컨테이너 이름만
+  바꿈)로, rust-migration 구현을 `backtest_be_rust/`로 들였다. 운영 배포는 Go다. `compose.dev.yaml`·
+  `compose.dev-prod.yaml`은 프로필 `go`/`python`/`rust`/`all`로 고르고 호스트 포트가 달라(8000/8001/8002,
+  9000/9001/9002) 함께 띄울 수 있다. 콘솔 프록시 별칭 `backtest-be-fast`는 Go에 둔다. `compose.go-test.yaml`은
+  `compose.e2e.yaml`(`E2E_BACKEND=go|rust`)로 바꿨다. distroless Go에는 셸이 없어 API 준비 확인을 곁 컨테이너로
+  옮겼다(종료하면 `--abort-on-container-exit`가 전체를 멈추므로 떠 있게 했다). CI에 Python·Rust의 test·audit·
+  runtime 빌드(`verify-reference`, 배포 비필수)를 더했다. `audit-deps.sh`는 `be|go|python|rust|all`.
+- **Python 감사**: b7a284f 이후 공개된 취약점 3건(opentelemetry-api 1.45.1, soupsieve 3.0.4, tornado 6.6)을
+  잠금 파일만 올려 고쳤다(1.45.2, 4.0.0, 6.6.1). 단위 579 + 골든 마스터 1 그대로 통과.
+- **Go 깨진 UTF-8**: encoding/json은 깨진 UTF-8을 U+FFFD로 바꿔 받아들여, 현금 이름이 깨진 채 계산됐다(Windows
+  셸 curl로 한글을 보낼 때 드러남). Python(Starlette)처럼 400 `There was an error parsing the body`로 거부한다.
+- **성능**: 3자 벤치마크(같은 시세·요청 32개, CPU 2·2GiB) 프로파일에서 Go 응답 직렬화가 CPU 58%·할당 70%였다.
+  전용 인코더로 바꿔 중앙값 10.01ms → 2.86ms(Rust 4.37ms, Python 99.00ms), 최대 메모리 90 → 32MiB.
+  출력은 64개 사례에서 바이트 단위로 같다. 재현: `compose.bench.yaml` + `scripts/benchmark/run.sh`(입력은 로컬).
+- **덤프 보호**: `*.sql.gz`, `*.dump`, `/.local-db/`를 무시 목록에 넣었다. 운영 DB 덤프는 로컬에만 둔다.
+
+## 2026-11-15 Python(FastAPI) → Go 백엔드 전환
+
+`go-migration` 브랜치(부모 `develop` `b7a284f`). 상세: [docs/go-migration.md](docs/go-migration.md).
+
+- **계산 계약**: rust-migration에서 찾은 회계 결함 수정(F01–F16, R01–R11, S01–S06, T01–T05)을 채택했다.
+  develop의 Python 출력은 회귀 기록으로만 남기고, 합격 기준을 불변식과 독립 원장 사례로 바꿨다.
+  rust 검증 사례를 Go로 옮겼고, 64개 parity 입력에서 rust 구현과 상대 오차 ~1e-13로 일치한다.
+- **G01 추가**: 실제 Yahoo 삼성전자 2024-10-14 봉(종가가 저가보다 0.17% 낮음) 때문에 T02 원칙대로면 그 기간의
+  삼성전자 계산이 전부 503이었다. 1% 이내 범위 오류만 고가·저가를 넓혀 받는다.
+- **기준 자료 추출**: Python을 지우기 전에 골든 마스터, API 계약, 응답 스냅샷 입력(테스트 코드 안 합성
+  시세)을 `backtest_be_go/testdata/python/`으로 내보냈다. 내보낸 입력만으로 Python 응답이 재현되는지
+  Docker에서 확인한 뒤 커밋했다(develop 단위 579 + e2e 1 통과 상태). 내보내기 스크립트
+  (`scripts/export-python-reference.sh`, `scripts/python-reference/`)는 Python과 함께 지웠다. 커밋
+  `84e1e3b`에 남아 있다.
+- **Alembic → goose**: 00001 = Alembic head `1f574a9ba22e`, 00002 = 가격 `DECIMAL(38,18)`. goose 기록 없는 DB에
+  `up`을 거부하고 `detect`로 실제 컬럼 정밀도를 판별한 버전만 `baseline`한다. 로컬 dev DB와 합성 Python
+  덤프로 리허설했다.
+- **실제 MySQL에서만 드러난 버그**: go-sql-driver에 `charset`을 `Params`로 넣으면 `SET charset=...` 시스템
+  변수로 보내 MySQL이 Error 1193으로 거부한다(단위 테스트로는 안 보였다). DSN 파서를 거쳐 설정한다. 세션
+  시간대를 UTC로 고정해 캐시 나이 계산이 서버 시간대에 흔들리지 않게 했다.
+- **운영 차이**: 런타임 이미지에 curl이 없어 헬스체크·배포 readiness를 `/app/server -healthcheck <path>`로
+  바꿨다. 지표 이름·라벨·버킷은 Python과 같다. 미래 종료일 판단은 한국 날짜다. `DATABASE_SSL_CA`로 개별
+  `DATABASE_*` 설정에서도 관리형 MySQL TLS를 쓴다.
+- **옮기지 않은 것**: `daily_price_update.py`, `manage_stock_splits.py`, `update_ticker_listing_dates.py`
+  (1시간 스냅샷 교체와 시세 메타의 상장일로 필요 없어졌다). `check_orphan_prices.py`는 `backtestctl
+  check-orphans`로 옮겼다.
+- **TODO 정리**: A-21(NaN→0.0 폴백), A-25(뉴스 순차 수집), A-27(스레드 풀 겹침), A-37(Python .dockerignore)은
+  Go 구현에서 해소되거나 대상이 없어졌다. A-35는 경로 간 차이만 해소되어 나머지를 TODO에 남겼다.
+- Docker 검증: test 스테이지(11개 패키지, -race), MySQL 통합, govulncheck, 스키마 정합성, 브라우저 E2E
+  (compose.go-test.yaml) 통과. 실제 Yahoo로 AAPL·삼성전자 적립·현금·분기 리밸런싱 2년 계산 확인.
+
+### TODO에서 옮김 (2026-11-15, Go 전환)
+
+- [x] **A-21** 단일 종목 결과의 NaN → 0.0 폴백 — Go 전략 상세 지표는 계산 불가 값을 `null`(profit_factor)로
+  내거나 정의된 0(거래 없음의 승률)을 쓴다. Python `_convert_result_to_response` 경로가 없어졌다.
+- [x] **A-25** 뉴스가 종목별로 순차 수집 — 종목별로 동시에(최대 4) 수집한다.
+- [x] **A-27** 부가 수집 스레드 풀 겹침 — 고루틴 수가 errgroup 한도로 묶이고 DB 풀은 프로세스 하나(16)다.
+- [x] **A-35(일부)** 금액/비중 모드 판정이 경로마다 다름 — 두 경로 모두 포트폴리오 전체에서 혼합을 거부한다.
+  "일부 종목만 금액·비중이 모두 빈 요청"은 TODO A-35에 남았다.
+- [x] **A-37** `backtest_be_fast/.dockerignore`의 `__pycache__` — 대상 디렉터리가 없어졌다.
+- [x] **저장소 밖 4** 운영 DB에 `alembic upgrade head` — goose 전환 절차(`baseline 1` → `up`)로 대체했다.
+  실제 운영 적용은 TODO G-01에 남겼다.
+
 ## 2026-10-25 계산 원금·체결·통화·성능 수정
 
 - DCA 예정일을 실제 체결일과 분리했다. 휴장으로 매수가 밀려도 다음 납입·리밸런싱

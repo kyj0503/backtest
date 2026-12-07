@@ -1,0 +1,20 @@
+name: backtest-bench
+
+# BENCH_INPUTS에 고정 시세와 요청을 둔다. scripts/benchmark/run.sh로 Go API를 측정한다.
+services:
+  bench-go-api:
+    build: {context: ./backtest_be_go, target: runtime}
+    image: backtest-bench-go:local
+    container_name: backtest-bench-go-api
+    environment:
+      DEBUG: "true"
+      TURNSTILE_ENABLED: "false"
+      LOG_LEVEL: WARNING
+      BACKTEST_FIXTURE_FILE: /inputs/prices.json
+      MAX_CONCURRENT_BACKTESTS: "8"
+      MAX_CONCURRENT_BACKTESTS_PER_CLIENT: "2"
+    volumes:
+      - ${BENCH_INPUTS:-./.comparison/bench-3way/inputs}:/inputs:ro
+    deploy:
+      resources:
+        limits: {cpus: "2", memory: 2G}

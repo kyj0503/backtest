@@ -1,0 +1,31 @@
+name: backtest-load
+
+# k6로 Go API에 부하를 주고 응답 시간과 자원 사용량을 측정한다.
+services:
+  load-mysql-go:
+    image: mysql:8.4
+    environment: {MYSQL_ROOT_PASSWORD: load-root, MYSQL_DATABASE: stock_data_cache, MYSQL_USER: load, MYSQL_PASSWORD: load-pw}
+    tmpfs: [/var/lib/mysql]
+    volumes: [./database/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro]
+    healthcheck: {test: [CMD, mysqladmin, ping, -h, localhost], interval: 2s, retries: 60}
+
+  load-go-api:
+    build: {context: ./backtest_be_go, target: runtime}
+    image: backtest-load-go:local
+    container_name: backtest-load-go-api
+    environment:
+      DEBUG: "true"
+      TURNSTILE_ENABLED: "false"
+      LOG_LEVEL: WARNING
+      BACKTEST_FIXTURE_FILE: /inputs/prices.json
+      DATABASE_PORT: "3306"
+      DATABASE_NAME: stock_data_cache
+      DATABASE_USER: load
+      DATABASE_PASSWORD: load-pw
+      DATABASE_HOST: load-mysql-go
+    volumes:
+      - ${BENCH_INPUTS:-./.comparison/bench-3way/inputs}:/inputs:ro
+    deploy:
+      resources:
+        limits: {cpus: "2", memory: 2G}
+    depends_on: {load-mysql-go: {condition: service_healthy}}
