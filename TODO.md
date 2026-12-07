@@ -49,7 +49,7 @@
 |---|---|
 | BE 단위 테스트 | `docker build --target test ./backtest_be_go` 통과(11개 패키지, -race, staticcheck) |
 | BE 통합 테스트 | `bash scripts/test-go-integration.sh` 통과(migrate, 시세 캐시) |
-| E2E | `compose.go-test.yaml` 통과(콘솔 rust-migration 계약 스펙) |
+| E2E | `compose.go-test.yaml` 통과(콘솔 API 계약 스펙) |
 | 의존성 감사 | govulncheck 예외 없이 통과 |
 | 스키마 정합성 | `scripts/check-schema-parity.sh` 통과(initdb = goose head, COMMENT까지) |
 
@@ -61,10 +61,10 @@
   머리말의 `mysqldump`로 덤프를 떠 로컬 복사본에 적재하고 `detect → baseline 1 → up`, 실데이터 계산,
   00002 소요 시간을 확인한다. 그다음 운영 백업 → `backtestctl migrate baseline 1` → `up`
   (docs/go-migration.md "운영 전환 절차"). 합성 덤프와 로컬 dev DB로만 리허설했다.
-- [ ] **G-02 [fe/infra]** 콘솔 계약 브랜치 배포 — Go API는 rust 계약(`asset_id`, `Time_Weighted_Return`,
-  `calculation_assumptions`, `total_amount` 입력 등)을 따른다. backtest-console rust-migration 브랜치(F03 30일
-  근사, F12 주간 버킷, F13 매수·매도 마커, F16 CSV 따옴표 수정 포함)를 develop·main으로 올려 백엔드와 같은 때
-  배포한다. develop 콘솔은 새 필드를 모른다.
+- [ ] **G-02 [fe/infra]** 콘솔 계약 브랜치 배포 — Go API는 공통 응답 계약(`asset_id`, `Time_Weighted_Return`,
+  `calculation_assumptions`, `total_amount` 입력 등)을 따른다. backtest-console develop의 변경(F03 30일
+  근사, F12 주간 버킷, F13 매수·매도 마커, F16 CSV 따옴표 수정 포함)을 main에 반영해 백엔드와 같은 때
+  배포한다.
 - [ ] **G-03 [infra]** 운영 외부 연동 확인 — OCI 관리형 MySQL TLS(`DATABASE_SSL_CA`, 호스트명 검사 끔) 실접속,
   Turnstile 실토큰, 유효한 네이버 키(개발 `.env` 키는 401), ARM64 이미지 실행. 배포 직후 `/health/ready`,
   `backtest_supplemental_outcome_total`, G01 경고 로그를 본다.

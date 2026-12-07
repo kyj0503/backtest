@@ -11,9 +11,9 @@ import (
 	"testing"
 )
 
-// Python news_service의 텍스트 정리·관련성 결과(testdata/rust/supplemental.json news_text)와 같아야 한다.
+// Python news_service의 텍스트 정리·관련성 결과(testdata/reference/supplemental.json news_text)와 같아야 한다.
 func TestCleanAndRelevantMatchPython(t *testing.T) {
-	raw, err := os.ReadFile("../../testdata/rust/supplemental.json")
+	raw, err := os.ReadFile("../../testdata/reference/supplemental.json")
 	if err != nil {
 		t.Fatal(err)
 	}

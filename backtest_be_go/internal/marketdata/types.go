@@ -12,7 +12,7 @@ import (
 	"github.com/kyj0503/backtest/backtest_be_go/internal/civil"
 )
 
-// Bar는 하루치 시세다. JSON 이름은 testdata/rust/histories.json과 같다.
+// Bar는 하루치 시세다. JSON 이름은 testdata/reference/histories.json과 같다.
 type Bar struct {
 	Date   civil.Date `json:"date"`
 	Open   float64    `json:"open"`

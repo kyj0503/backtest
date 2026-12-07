@@ -9,7 +9,7 @@ import (
 	"github.com/kyj0503/backtest/backtest_be_go/internal/civil"
 )
 
-// FixtureFetcher는 testdata/rust/histories.json 형식의 고정 시세를 외부 조회 대신 돌려준다.
+// FixtureFetcher는 testdata/reference/histories.json 형식의 고정 시세를 외부 조회 대신 돌려준다.
 // E2E와 로컬 재현 전용이며 config가 DEBUG=true일 때만 허용한다.
 type FixtureFetcher struct {
 	data Histories

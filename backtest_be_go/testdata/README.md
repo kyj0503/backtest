@@ -6,11 +6,9 @@ Go 백엔드 테스트가 쓰는 고정 픽스처다. 모두 Python(develop) 구
 
 **규칙: 어떤 파일도 Go 출력으로 재생성하지 않는다.**
 
-## rust/
+## reference/
 
-`rust-migration` 브랜치(`eef72a4`)의 `backtest_be_rust/tests/fixtures/`에서 그대로 복사했다
-(`git show rust-migration:<path>`). 생성 기준은 develop `b7a284f`의 Python 구현 + backtesting.py 0.6.6이다
-(`backtest_be_rust/tests/export_reference.py`, 네트워크 없는 Python 컨테이너).
+커밋 `b7a284f`의 원본 Python 앱과 backtesting.py 0.6.6으로 수집한 기준 자료다. [backtesting.py 원본 저장소](https://github.com/kernc/backtesting.py) 원래 수집기와 자료는 Git 커밋 eef72a4의 backtest_be_rust/tests/에서 확인할 수 있다.
 
 | 파일 | 내용 |
 |---|---|
@@ -24,7 +22,7 @@ Go 백엔드 테스트가 쓰는 고정 픽스처다. 모두 Python(develop) 구
 
 ## python/
 
-develop의 `backtest_be_fast/tests/`에서 가져왔다. `scripts/export-python-reference.sh`가 Docker로 실행한다.
+커밋 84e1e3b에서 원본 Python 앱의 backtest_be_fast/tests/ 자료를 보관했다. 당시 scripts/export-python-reference.sh는 아래 과정을 Docker에서 실행했다.
 
 1. `--target test` 이미지 빌드. develop 테스트(579 unit, 1 e2e)가 통과해야 빌드된다.
 2. `--network none`으로 `scripts/python-reference/export_inputs.py` 실행.

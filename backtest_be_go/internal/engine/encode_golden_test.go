@@ -23,9 +23,9 @@ func TestEncodeGolden(t *testing.T) {
 		t.Skip("ENCODE_GOLDEN_DIR not set")
 	}
 	var data marketdata.Histories
-	readJSON(t, "../../testdata/rust/histories.json", &data)
+	readJSON(t, "../../testdata/reference/histories.json", &data)
 	var cases []parityCase
-	readJSON(t, "../../testdata/rust/parity.json", &cases)
+	readJSON(t, "../../testdata/reference/parity.json", &cases)
 	for _, c := range cases {
 		d, err := Run(context.Background(), decodeRequest(t, c.Request), data, testLimits)
 		if err != nil {

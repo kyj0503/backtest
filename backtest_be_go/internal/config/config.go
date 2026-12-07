@@ -58,7 +58,7 @@ type Config struct {
 	NaverClientID     string
 	NaverClientSecret string
 
-	// FixtureFile이 있으면 시장 데이터를 외부 대신 이 JSON(testdata/rust/histories.json 형식)에서 읽는다.
+	// FixtureFile이 있으면 시장 데이터를 외부 대신 이 JSON(testdata/reference/histories.json 형식)에서 읽는다.
 	// E2E 전용이며 Debug가 켜져 있을 때만 허용한다.
 	FixtureFile string
 }

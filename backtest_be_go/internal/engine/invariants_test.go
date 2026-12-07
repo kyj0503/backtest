@@ -87,9 +87,9 @@ type parityCase struct {
 // 기대값(Python 출력)은 합격 기준이 아니다.
 func TestParityInputsObeyInvariants(t *testing.T) {
 	var data marketdata.Histories
-	readJSON(t, "../../testdata/rust/histories.json", &data)
+	readJSON(t, "../../testdata/reference/histories.json", &data)
 	var cases []parityCase
-	readJSON(t, "../../testdata/rust/parity.json", &cases)
+	readJSON(t, "../../testdata/reference/parity.json", &cases)
 	if len(cases) != 64 {
 		t.Fatalf("expected 64 cases, got %d", len(cases))
 	}
@@ -109,7 +109,7 @@ func TestRealMarketInputsObeyInvariants(t *testing.T) {
 		Histories marketdata.Histories `json:"histories"`
 		Cases     []parityCase         `json:"cases"`
 	}
-	readJSON(t, "../../testdata/rust/real-market-python.json", &fixture)
+	readJSON(t, "../../testdata/reference/real-market-python.json", &fixture)
 	for _, c := range fixture.Cases {
 		req := decodeRequest(t, c.Request)
 		data := marketdata.Histories{}

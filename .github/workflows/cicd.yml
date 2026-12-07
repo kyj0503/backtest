@@ -10,13 +10,6 @@ on:
       - 'backtest_be_go/Dockerfile'
       - 'backtest_be_go/go.mod'
       - 'backtest_be_go/go.sum'
-      - 'backtest_be_rust/Dockerfile'
-      - 'backtest_be_rust/Cargo.toml'
-      - 'backtest_be_rust/Cargo.lock'
-      - 'backtest_be_python/Dockerfile'
-      - 'backtest_be_python/requirements.txt'
-      - 'backtest_be_python/requirements.lock.txt'
-      - 'backtest_be_python/requirements-test.lock.txt'
   workflow_dispatch:
 
 permissions:
@@ -54,24 +47,6 @@ jobs:
           image: oci-candidate:test
           platform: linux/arm64
           report: candidate-backtest-be
-
-  verify-reference:
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        backend: [python, rust]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Test in Docker
-        run: docker build --target test ./backtest_be_${{ matrix.backend }}
-      - name: Audit dependencies
-        run: sh scripts/audit-deps.sh ${{ matrix.backend }}
-      - name: Build runtime in Docker
-        run: docker build --target runtime ./backtest_be_${{ matrix.backend }}
 
   publish:
     needs: verify

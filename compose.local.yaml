@@ -1,0 +1,75 @@
+name: backtest
+
+services:
+  db:
+    image: mysql:innovation@sha256:f51c9c01c16b0eb5d81bb70ab7e7fcb3b96abc6a54114be3a94e8e569cae7815
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: stock_data_cache
+      MYSQL_USER: backtest
+      MYSQL_PASSWORD: ${BACKTEST_LOCAL_DB_PASSWORD:?Set BACKTEST_LOCAL_DB_PASSWORD in .env.backtest.local}
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$${MYSQL_PASSWORD}\" mysql --protocol=TCP -h 127.0.0.1 -u backtest stock_data_cache -Nse 'SELECT 1 FROM stocks LIMIT 0'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  api:
+    build:
+      context: ./backtest_be_go
+      target: runtime
+    restart: unless-stopped
+    environment:
+      DEBUG: "true"
+      TURNSTILE_ENABLED: "false"
+      DATABASE_HOST: db
+      DATABASE_PORT: "3306"
+      DATABASE_NAME: stock_data_cache
+      DATABASE_USER: backtest
+      DATABASE_PASSWORD: ${BACKTEST_LOCAL_DB_PASSWORD:?Set BACKTEST_LOCAL_DB_PASSWORD in .env.backtest.local}
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/app/server", "-healthcheck", "/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+
+  console:
+    build:
+      context: ../backtest-console
+      dockerfile: Dockerfile.dev
+    restart: unless-stopped
+    environment:
+      BACKTEST_PROXY_TARGET: http://api:8000
+      VITE_API_BASE_URL: ""
+      VITE_TURNSTILE_SITE_KEY: ""
+    ports:
+      - "127.0.0.1:5173:5173"
+    volumes:
+      - ../backtest-console:/app
+      - console_node_modules:/app/node_modules
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173/backtest').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+volumes:
+  mysql_data:
+  console_node_modules:

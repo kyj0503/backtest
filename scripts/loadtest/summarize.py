@@ -2,7 +2,6 @@
 import json, os, re, sys
 
 root = sys.argv[1] if len(sys.argv) > 1 else '/reports'
-IMPLS = ['python', 'rust', 'go']
 CODES = ['200', '422', '429', '499', '500', '503', '504', 'other']
 
 
@@ -66,18 +65,16 @@ for mode, title in [('post', 'POST /api/v1/backtest (32개 시나리오 혼합)'
     print('| 구현 | 동시 사용자 | 요청 | 성공 RPS | p50 ms | p95 ms | p99 ms | 최대 ms | 실패 % | 실패 내역 | CPU 평균 % | CPU 최대 % | 메모리 최대 MiB |')
     print('|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|')
     for vus in levels(mode):
-        for impl in IMPLS:
-            r = row(impl, mode, vus)
-            if r:
-                print(f"| {impl} | {vus} | {r['reqs']} | {r['rps_ok']:.1f} | {r['p50']:.0f} | {r['p95']:.0f} | {r['p99']:.0f} | {r['max']:.0f} | "
+        r = row('go', mode, vus)
+        if r:
+            print(f"| Go | {vus} | {r['reqs']} | {r['rps_ok']:.1f} | {r['p50']:.0f} | {r['p95']:.0f} | {r['p99']:.0f} | {r['max']:.0f} | "
                       f"{r['err']:.1f} | {r['fails']} | {r['cpu_avg']:.0f} | {r['cpu_max']:.0f} | {r['mem_max']:.0f} |")
 
 print('\n### 메모리(MiB): 기동 직후 / 예열 후\n')
 print('| 구현 | 기동 직후 | 예열 후 |')
 print('|---|---:|---:|')
-for impl in IMPLS:
-    vals = []
-    for k in ('idle', 'warm'):
-        p = f'{root}/{impl}-{k}.mem'
-        vals.append(f'{mem_mib(open(p).read().split("/")[0]):.0f}' if os.path.exists(p) else '-')
-    print(f'| {impl} | {vals[0]} | {vals[1]} |')
+vals = []
+for k in ('idle', 'warm'):
+    p = f'{root}/go-{k}.mem'
+    vals.append(f'{mem_mib(open(p).read().split("/")[0]):.0f}' if os.path.exists(p) else '-')
+print(f'| go | {vals[0]} | {vals[1]} |')

@@ -17,7 +17,7 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
 parser=argparse.ArgumentParser()
-parser.add_argument('--server',choices=['python','rust','go'],required=True)
+parser.add_argument('--server',choices=['go'],required=True)
 parser.add_argument('--samples-root',default='/reports/scenarios')
 parser.add_argument('--output',default='/reports/memory')
 parser.add_argument('--repeats',type=int,default=10)

@@ -18,7 +18,7 @@ import (
 )
 
 // FastAPI/pydantic의 422 본문 {"detail":[{type, loc, msg, input, ctx}]}를 재현한다. 프론트가 이 형태로
-// 오류를 표시하고, rust-migration이 캡처한 Python 응답(testdata/rust/http-boundary.json)이 기준이다.
+// 오류를 표시하고, rust-migration이 캡처한 Python 응답(testdata/reference/http-boundary.json)이 기준이다.
 
 type fieldError = engine.Ordered[any]
 

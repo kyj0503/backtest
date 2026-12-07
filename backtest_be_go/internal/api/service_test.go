@@ -39,7 +39,7 @@ func testConfig(t testing.TB) config.Config {
 
 func fixtureHistories(t testing.TB) marketdata.Histories {
 	t.Helper()
-	raw, err := os.ReadFile("../../testdata/rust/histories.json")
+	raw, err := os.ReadFile("../../testdata/reference/histories.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func jsonEqual(t *testing.T, got []byte, want any) bool {
 
 // Python(FastAPI/pydantic)이 실제로 돌려준 422 본문 23개와 같아야 한다.
 func TestHTTPBoundaryMatchesPython(t *testing.T) {
-	raw, err := os.ReadFile("../../testdata/rust/http-boundary.json")
+	raw, err := os.ReadFile("../../testdata/reference/http-boundary.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,9 +156,9 @@ func TestHTTPBoundaryMatchesPython(t *testing.T) {
 	}
 }
 
-// 참고 조회의 변환 결과가 Python(unified_data_service)과 같아야 한다(testdata/rust/supplemental.json).
+// 참고 조회의 변환 결과가 Python(unified_data_service)과 같아야 한다(testdata/reference/supplemental.json).
 func TestReferenceReadsMatchPython(t *testing.T) {
-	raw, err := os.ReadFile("../../testdata/rust/supplemental.json")
+	raw, err := os.ReadFile("../../testdata/reference/supplemental.json")
 	if err != nil {
 		t.Fatal(err)
 	}

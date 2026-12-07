@@ -6,11 +6,7 @@ Python(FastAPI, pandas, backtesting.py 0.6.6, SQLAlchemy, Alembic) 백엔드를 
 같은 시기 `rust-migration` 브랜치에서 Rust로 옮기며 찾은 회계 결함 수정(F01–F16, R01–R11, S01–S06, T01–T05)을
 계산 계약으로 채택했다.
 
-> **2026-11-15 갱신 — 세 구현을 함께 둔다.** 처음에는 Python을 지웠으나, 비교·회귀 확인을 위해 develop의
-> 원본을 `backtest_be_python/`(옛 `backtest_be_fast`)으로, rust-migration의 구현을 `backtest_be_rust/`로 다시
-> 들였다. 운영 배포는 Go만 한다. 스키마는 goose가 소유하고 Python의 Alembic은 이력이다. 언어는
-> `compose.dev.yaml` 프로필(`go`/`python`/`rust`/`all`)로 고른다. Python 잠금 파일은 새로 공개된 취약점 3건
-> (opentelemetry-api, soupsieve, tornado; 계산 경로 밖)만 올렸고 계산 코드는 원본 그대로다.
+Go 엔진은 원래 Python 앱이 사용한 `backtesting.py` 0.6.6의 전략 실행과 주문 체결 동작을 참고해 구현했다. 새 기능을 설계할 때는 원본의 전략 API와 브로커 동작을 참고하고, 이 문서의 계산 계약에 따라 수수료와 종료일 평가를 검증한다. [backtesting.py 원본 저장소](https://github.com/kernc/backtesting.py) / [공식 API 문서](https://kernc.github.io/backtesting.py/doc/backtesting/backtesting.html)
 
 ## 결정
 
@@ -20,7 +16,7 @@ Python(FastAPI, pandas, backtesting.py 0.6.6, SQLAlchemy, Alembic) 백엔드를 
 | HTTP | chi v5 + 표준 net/http. 요청 context로 취소를 전파한다 |
 | DB | MySQL 유지(운영은 OCI 관리형 MySQL). database/sql + go-sql-driver/mysql, raw SQL |
 | 마이그레이션 | Alembic → goose(SQL 파일을 바이너리에 내장). 자동 downgrade 없음 |
-| Python | 처음엔 제거했다가 비교용으로 `backtest_be_python/`에 원본을 다시 둔다(아래 갱신). 기준 자료는 `backtest_be_go/testdata/`에 있다 |
+| 회귀 자료 | 원본 앱에서 수집한 고정 입력과 결과를 `backtest_be_go/testdata/`에 보관한다. |
 | 빌드·테스트 | 모두 Docker. 런타임은 distroless static nonroot(서버·backtestctl 두 바이너리, curl 없음) |
 
 ## 구조
@@ -44,7 +40,7 @@ backtest_be_go/
 
 ## 계산 계약
 
-rust-migration의 [`docs/rust-migration.md`](https://github.com/kyj0503/backtest/blob/rust-migration/docs/rust-migration.md)
+rust-migration의 [`docs/rust-migration.md`](https://github.com/kyj0503/backtest/blob/eef72a484e490d236276d65362ad89dd47a6242c/docs/rust-migration.md)
 "정확성 수정 후 계산 계약"과 같다. 요점:
 
 - **체결**: 기술 전략은 종가 신호를 다음 봉 시가에 체결한다. 마지막 봉 신호는 체결하지 않고, 남은
@@ -114,8 +110,8 @@ rust-migration의 [`docs/rust-migration.md`](https://github.com/kyj0503/backtest
 
 - 경로·요청 본문·`include_*` 기본값·오류 본문 형태는 같다. 422 목록은 Python이 실제로 돌려준 23개 사례와
   같다(`TestHTTPBoundaryMatchesPython`). 500은 `(오류 ID: uuid)`만 준다.
-- 콘솔은 rust 계약을 반영한 `backtest-console` rust-migration 브랜치를 쓴다(브라우저 E2E 통과). develop
-  콘솔은 `asset_id` 등 새 필드를 모른다.
+- 콘솔 계약 검증은 backtest-console의 develop과 Go API로 실행한다.
+
 - `/metrics`: Python의 HTTP 지표(instrumentator 이름·라벨·버킷)와 업무 지표(`backtest_execution_total`,
   `backtest_processing_seconds`, `backtest_stage_duration_seconds`, `ticker_popularity_total`,
   `backtest_jobs_running/waiting`, `market_data_jobs_running/waiting`, `backtest_supplemental_outcome_total`)를
@@ -144,7 +140,7 @@ rust-migration의 [`docs/rust-migration.md`](https://github.com/kyj0503/backtest
    → `baseline 1` → `up` → `status`.
 4. **배포**: main 병합 후 Actions가 digest로 배포하고 `/health/ready`를 확인한다. 실패하면 이전 릴리스로
    복원된다(DB는 DECIMAL(38,18)이어도 Python이 읽을 수 있다).
-5. **콘솔**: backtest-console의 rust-migration 계약 변경을 같은 시점에 배포한다.
+5. **콘솔**: backtest-console의 새 API 계약 변경을 같은 시점에 배포한다.
 6. **확인**: `/metrics`의 `backtest_execution_total{status="error"}`, `backtest_supplemental_outcome_total`,
    G01 경고 로그.
 
@@ -156,7 +152,7 @@ rust-migration의 [`docs/rust-migration.md`](https://github.com/kyj0503/backtest
 | MySQL 통합 테스트 | migrate 2건, 시세 캐시 7건(정밀도 왕복, 부분 갱신 비병합, 의심 행, 만료, 롤백, 동시 교체·읽기, 고아 행) |
 | 독립 원장 사례 | F01, F02, F04, F06, F07, F08, F10, F11, S01, S02, S04, S05, T02, T03, R 등 rust 검증 사례 전부 이식·통과 |
 | 불변식 | parity 64개(6개 전략, 적립 6종, 리밸런싱, 휴장일, KRW) + 실데이터 6개: 자산 합 = 총액, 수수료 = 체결액 × 수수료율, PnL 항등식, 체결 인과성, 일간 수익률 곱 = TWR |
-| rust 차등 비교 | 64개 전부 모든 필드 상대 오차 ≤ ~1e-13(`scripts/diff-rust-reference.sh`) |
+| rust 차등 비교 | 64개 전부 모든 필드 상대 오차 ≤ ~1e-13 (당시 검증 기록) |
 | Python 기록 | 골든 마스터 납입 회차·총액 동일, 차이는 위 표로 설명됨 |
 | HTTP 경계 | Python 422 본문 23개 일치. 참고 조회 변환(주가·급등락·환율·통계·벤치마크) Python 값과 일치 |
 | Yahoo | 실제 응답 7종·90개 일봉 회귀(1e-12) 통과, 실조회 AAPL·005930.KS·KRW=X·EURUSD=X·BTC-USD 통과 |

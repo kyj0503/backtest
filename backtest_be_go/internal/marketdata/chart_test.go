@@ -14,7 +14,7 @@ import (
 // 실제 Yahoo 응답 7종(미국·한국·일본·독일·환율 2종·암호화폐)에 대해 날짜·통화·OHLC·거래량이
 // 독립 계산(Python zoneinfo + 산술) 기대값과 같아야 한다. 허용 오차는 1e-12 상대값.
 func TestCapturedYahooResponses(t *testing.T) {
-	raw, err := os.ReadFile("../../testdata/rust/yahoo-chart-regression.json")
+	raw, err := os.ReadFile("../../testdata/reference/yahoo-chart-regression.json")
 	if err != nil {
 		t.Fatal(err)
 	}
