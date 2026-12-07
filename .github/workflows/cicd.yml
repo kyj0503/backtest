@@ -5,6 +5,18 @@ on:
     branches: [main, develop]
   push:
     branches: [main, develop]
+    paths-ignore:
+      - '.github/**'
+      - 'backtest_be_go/Dockerfile'
+      - 'backtest_be_go/go.mod'
+      - 'backtest_be_go/go.sum'
+      - 'backtest_be_rust/Dockerfile'
+      - 'backtest_be_rust/Cargo.toml'
+      - 'backtest_be_rust/Cargo.lock'
+      - 'backtest_be_python/Dockerfile'
+      - 'backtest_be_python/requirements.txt'
+      - 'backtest_be_python/requirements.lock.txt'
+      - 'backtest_be_python/requirements-test.lock.txt'
   workflow_dispatch:
 
 permissions:
@@ -31,9 +43,18 @@ jobs:
       - name: Check database schema parity
         run: sh scripts/check-schema-parity.sh
       - name: Build runtime in Docker
-        run: docker build --target runtime ./backtest_be_go
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          options=()
+          if [[ $EVENT == workflow_dispatch ]]; then options+=(--no-cache-filter runtime); fi
+          docker buildx build --load --pull "${options[@]}" --target runtime -t oci-candidate:test ./backtest_be_go
+      - uses: ./.github/actions/scan-image
+        with:
+          image: oci-candidate:test
+          platform: linux/arm64
+          report: candidate-backtest-be
 
-  # 비교·참조 구현(Python 원본, Rust). 운영 배포 대상은 Go이므로 publish는 이 잡을 기다리지 않는다.
   verify-reference:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
@@ -54,7 +75,7 @@ jobs:
 
   publish:
     needs: verify
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && !endsWith(github.actor, '[bot]')))
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 40
     permissions:
@@ -78,6 +99,8 @@ jobs:
           context: ./backtest_be_go
           target: runtime
           platforms: linux/arm64
+          pull: true
+          no-cache-filters: ${{ github.event_name == 'workflow_dispatch' && 'runtime' || '' }}
           push: true
           tags: |
             ghcr.io/kyj0503/backtest:${{ github.ref_name }}
@@ -88,8 +111,30 @@ jobs:
           cache-from: type=gha,scope=runtime-${{ github.ref_name }}
           cache-to: type=gha,mode=max,scope=runtime-${{ github.ref_name }}
 
-  deploy:
+  scan-published:
     needs: publish
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: ./.github/actions/scan-image
+        with:
+          image: ${{ needs.publish.outputs.image }}
+          platform: linux/arm64
+          report: published-backtest-be
+
+  deploy:
+    needs: [publish, scan-published]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15

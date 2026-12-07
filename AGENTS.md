@@ -110,9 +110,9 @@ bash scripts/loadtest/run.sh                               # k6 load test, one b
 
 ## CI
 
-GitHub Actions lives in `.github/workflows/cicd.yml`. PRs to main/develop and pushes to either branch run the Go Docker test stage, MySQL integration tests, dependency audit, schema parity, and the runtime build (`verify`), plus the Python and Rust test/audit/runtime builds (`verify-reference`, not required for publish). Only main publishes an ARM64 `ghcr.io/kyj0503/backtest` image and deploys its immutable digest through Tailscale and pinned SSH. Runtime credentials stay in `/opt/backtest/production/.env` and are never committed.
+GitHub Actions lives in `.github/workflows/cicd.yml`. PRs to main/develop and pushes outside the paths-ignore list run the Go Docker test stage, MySQL integration tests, dependency audit, schema parity, and the candidate image build and scan (`verify`), plus the Python and Rust test/audit/runtime builds (`verify-reference`, not required for publish). Only eligible non-bot pushes to main and manual runs on main publish the ARM64 Go image. Deployment through Tailscale and pinned SSH requires a successful scan of the published digest. Runtime credentials stay in `/opt/backtest/production/.env` and are never committed.
 
-The dependency audit (`govulncheck`) has no exceptions; do not weaken it. Deployment checks `/health/ready` after Docker liveness succeeds and restores the previous release on failure. CI does not migrate a deployed DB. Shared gateway configuration is managed outside this repository at `/opt/gateway`.
+The Go dependency audit uses govulncheck. Keep all dependency checks in `scripts/audit-deps.sh` enabled without exceptions. Deployment checks `/health/ready` after Docker liveness succeeds and restores the previous release on failure. CI does not automatically migrate a deployed DB. Shared gateway configuration is managed outside this repository in the Ubuntu Nginx service at `/etc/nginx`.
 
 ## Commit Convention
 

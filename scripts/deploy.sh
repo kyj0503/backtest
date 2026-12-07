@@ -21,7 +21,6 @@ previous=$(readlink -f "$root/current" || true)
 legacy=""
 changed=false
 compose() { local directory=$1; shift; docker compose --env-file "$directory/deployment.env" -f "$directory/compose.yaml" "$@"; }
-reload_gateway() { docker exec nginx-gateway nginx -t; docker exec nginx-gateway nginx -s reload; }
 cleanup() { rm -f "$release/.registry-token"; rm -rf "$release/.docker"; }
 failed() {
     local code=$?
@@ -40,7 +39,6 @@ failed() {
         else
             compose "$release" rm -s -f app
         fi
-        reload_gateway
     fi
     exit "$code"
 }
@@ -84,7 +82,6 @@ if [[ "$app" == backtest ]]; then
 else
     docker exec "$container" curl -fsS --max-time 10 http://localhost/ >/dev/null
 fi
-reload_gateway
 ln -sfn "$release" "$root/current"
 if [[ -n "$legacy" ]]; then printf '%s\n' "$legacy" > "$release/previous-container"; fi
 echo "Deployed $container at $image (revision $revision)."
